@@ -139,11 +139,11 @@ def simple_tex_mat(name, aid, s=1., tint=(1, 1, 1), proj='BOX', rough_add=0., bs
 w = bpy.data.worlds.new('sky'); sc.world = w; w.use_nodes = True; nt = w.node_tree; nt.nodes.clear()
 tc = node(nt, 'ShaderNodeTexCoord'); mp = node(nt, 'ShaderNodeMapping'); mp.inputs['Rotation'].default_value = (0, 0, math.radians(44.6))
 env = node(nt, 'ShaderNodeTexEnvironment'); env.image = bpy.data.images.load(glob.glob(f'{A}/qwantani_sunrise_puresky/*.hdr')[0])
-bg = node(nt, 'ShaderNodeBackground'); bg.inputs['Strength'].default_value = .75; wo = node(nt, 'ShaderNodeOutputWorld')
+bg = node(nt, 'ShaderNodeBackground'); bg.inputs['Strength'].default_value = 1.3; wo = node(nt, 'ShaderNodeOutputWorld')
 L(nt, tc.outputs['Generated'], mp.inputs[0]); L(nt, mp.outputs[0], env.inputs[0]); L(nt, env.outputs[0], bg.inputs[0]); L(nt, bg.outputs[0], wo.inputs[0])
 
 key_from = Vector((10., 20., 6.)).normalized()   # three key light (10,6,-22) -> target (0,0,-2)
-sd = bpy.data.lights.new('sun', 'SUN'); sd.color = lin('#ffcf8f'); sd.energy = 4.5; sd.angle = math.radians(1.2)
+sd = bpy.data.lights.new('sun', 'SUN'); sd.color = lin('#ffcf8f'); sd.energy = 6.0; sd.angle = math.radians(1.2)
 so = link_ob(bpy.data.objects.new('sun', sd)); so.rotation_euler = (-key_from).to_track_quat('-Z', 'Y').to_euler()
 
 cd = bpy.data.cameras.new('cam'); co = link_ob(bpy.data.objects.new('cam', cd)); sc.camera = co
@@ -164,7 +164,7 @@ def ground_mat():
     V_ = texset(nt, 'gravel_floor', vscale(nt, pos, (.6, .6, .6)), 'FLAT')
     n1 = noise(nt, vscale(nt, pos, (.5, .5, .5)), 1., 4); n2 = noise(nt, vscale(nt, pos, (.17, .17, .17)), 1., 3)
     dx = math_(nt, 'ABSOLUTE', math_(nt, 'SUBTRACT', sep.outputs['X'], .5))
-    road = maprange(nt, math_(nt, 'ADD', dx, math_(nt, 'MULTIPLY', n1, 1.6)), 3.9, 3.0)
+    road = maprange(nt, math_(nt, 'ADD', dx, math_(nt, 'MULTIPLY', n1, 1.6)), 3.2, 2.3)
     vergeC = mix(nt, maprange(nt, n2, .4, .6), G_['diff'], F_['diff'])
     vergeH = mix(nt, maprange(nt, n2, .4, .6), G_['disp'], F_['disp'])
     roadC = mix(nt, maprange(nt, n1, .55, .68), R_['diff'], V_['diff'])
@@ -198,7 +198,7 @@ def rim_mat():
     m.blend_method = 'HASHED' if hasattr(m, 'blend_method') else None
     return m
 wmat, rmat = water_mat(), rim_mat()
-PUDDLES = [(-0.55, -2.3, 1.15, .62), (1.9, -0.4, .7, .45), (2.4, 8.0, 1.6, .9), (-1.2, 15.0, 2.0, 1.1), (1.0, 26.0, 2.6, 1.3)]
+PUDDLES = [(-0.2, -3.6, 1.0, .55), (1.9, -0.4, .7, .45), (2.4, 8.0, 1.6, .9), (-1.2, 15.0, 2.0, 1.1), (1.0, 26.0, 2.6, 1.3)]
 for i, (px, py, rx, ry) in enumerate(PUDDLES):
     n = 48; a = np.linspace(0, 2 * np.pi, n, endpoint=False)
     rr = .78 + .16 * np.sin(a * 3 + px * 2) + .08 * np.sin(a * 7 + py)
@@ -244,7 +244,7 @@ def leaf_mat():
     L(nt, math_(nt, 'GREATER_THAN', it.outputs['Alpha'], .5), m2.inputs[0]); L(nt, tr.outputs[0], m2.inputs[1]); L(nt, m1.outputs[0], m2.inputs[2])
     L(nt, m2.outputs[0], out.inputs['Surface']); return m
 LEAF = leaf_mat()
-IVY_PAL = np.array([lin(c) for c in ('#2f5a17', '#3b6a1c', '#4a7a22', '#28501a', '#56842a', '#35601e', '#203f12', '#6a8c2c')])
+IVY_PAL = np.array([lin(c) for c in ('#46802a', '#55902c', '#64a034', '#3d7226', '#74a83a', '#4f8a2e', '#355f1e', '#86b048')])
 def leaves_mesh(name, P, Nrm, size):
     n = len(P); Nn = Nrm + rng.normal(0, .45, (n, 3)) + np.array([0, 0, .25]); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True)
     U = UP - (Nn @ UP)[:, None] * Nn; U /= np.linalg.norm(U, axis=1, keepdims=True) + 1e-9
@@ -319,14 +319,14 @@ def ivy_facade(fx, side, y0, y1, h, dens):
         m = len(pts) * k; idx = np.repeat(np.arange(len(pts)), k)
         P = pts[idx].copy(); sp = spread[idx] if np.ndim(spread) else np.full(m, spread)
         P[:, 1] += r.normal(0, 1, m) * sp; P[:, 2] += r.normal(0, .6, m) * sp; P[:, 0] += (-side) * r.uniform(.02, .16, m)
-        leafP.append(P); leafN.append(np.tile(n, (m, 1))); leafS.append(r.uniform(.07, .14, m))
+        leafP.append(P); leafN.append(np.tile(n, (m, 1))); leafS.append(r.uniform(.11, .2, m))
     nv = int(r.integers(3, 7))
     for v in range(nv):                                   # climbing trunks from the ground
         y = r.uniform(y0 + .4, y1 - .4); hv = h * r.uniform(.35, .95); steps = int(hv / .12)
         ys = y + np.cumsum(r.normal(0, .035, steps)) + .25 * np.sin(np.linspace(0, r.uniform(3, 9), steps))
         zs = np.linspace(0, hv, steps); pts = wallpt(fx, side, ys, zs, .035)
         add_spline(trunks, pts, np.linspace(r.uniform(.035, .055), .01, steps))
-        leaves_along(pts[::1], np.linspace(.1, .32, steps), int(5 * dens))
+        leaves_along(pts[::1], np.linspace(.14, .4, steps), max(2, int(7 * dens)))
         for b in range(int(hv / .9)):                     # side branches
             i0 = int(r.integers(2, steps - 1)); L_ = r.uniform(.5, 2.0); bs = int(L_ / .1); d = r.choice([-1, 1])
             by = pts[i0, 1] + d * np.cumsum(np.abs(r.normal(.08, .03, bs))); bz = pts[i0, 2] + np.cumsum(r.normal(.03, .04, bs))
@@ -400,7 +400,7 @@ for row in rows:
         # drain pipe
         dy_ = y0 + .25; add_spline(drains, np.array([[fx + (-side) * .12, dy_, h + .1], [fx + (-side) * .12, dy_, .05]]), [.055, .055])
         dist = max(1., y0 + 7.)
-        ivy_facade(fx, side, y0, y1, h, dens=min(1.2, 14 / dist))
+        ivy_facade(fx, side, y0, y1, h, dens=min(1.3, 18 / dist))
 bpy.context.view_layer.update()
 t_bld = time.time()
 for ob in list(sc.objects):
@@ -583,7 +583,7 @@ def sample(n, x0=-5.15, x1=6.15, y0=-6.5, y1=48., near_bias=1.6, accept=None, se
         if accept is not None: ok &= r.random(m) < accept(x, y)
         out.append(np.c_[x[ok], y[ok]])
     P = np.vstack(out)[:n]; return np.c_[P, np.zeros(len(P))]
-def road(x, y): return np.clip((3.3 - np.abs(x - .5) + (vnoise2(x, y, 5, .5) - .5) * 1.6) / .6, 0, 1)  # 1 on road, 0 on verge
+def road(x, y): return np.clip((2.4 - np.abs(x - .5) + (vnoise2(x, y, 5, .5) - .5) * 1.6) / .6, 0, 1)  # 1 on road, 0 on verge
 cracks = []
 for i in range(14):
     x = rng.uniform(-2, 3); y = rng.uniform(-6, 40); ang = rng.uniform(0, 6.28); seg = []
@@ -597,16 +597,16 @@ def crackpts(n, jit, seed):
 def walls(x, y): return np.clip(1 - np.minimum(x + 5.2, 6.2 - x) / 1.4, 0, 1)
 gpatch = lambda x, y: vnoise2(x, y, 11, .9)
 # grass: thick in verges, patchy on the road, along cracks
-Pg = sample(5200, accept=lambda x, y: (1 - road(x, y)) * .95 + road(x, y) * .18 * (gpatch(x, y) > .55), seed=1)
+Pg = sample(9000, accept=lambda x, y: (1 - road(x, y)) * .95 + road(x, y) * .18 * (gpatch(x, y) > .55), seed=1)
 Pg = np.vstack([Pg, crackpts(1400, .05, 2)])
 dcam = np.hypot(Pg[:, 0] - CAM[0], Pg[:, 1] - CAM[1])
-sz = rng.uniform(.18, .42, len(Pg)) * (1 + .5 * (1 - road(Pg[:, 0], Pg[:, 1])))
+sz = rng.uniform(.14, .32, len(Pg)) * (1 + .4 * (1 - road(Pg[:, 0], Pg[:, 1])))
 scatter('sc_grass', C_grass, Pg, sz, .12)
-Pb = sample(3500, accept=lambda x, y: .35 + .65 * gpatch(x, y), seed=3)
-scatter('sc_bermuda', C_bermuda, Pb, rng.uniform(.08, .16, len(Pb)), .08)
+Pb = sample(30000, y1=40., near_bias=1.9, accept=lambda x, y: (1 - road(x, y)) * .95 + road(x, y) * (.15 + .6 * (gpatch(x, y) > .5)), seed=3)
+scatter('sc_bermuda', C_bermuda, Pb, rng.uniform(.10, .22, len(Pb)), .1)
 Pm = np.vstack([sample(2600, accept=lambda x, y: .2 + .8 * (vnoise2(x, y, 21, .7) > .5), seed=4), crackpts(1200, .1, 5)])
 scatter('sc_moss', C_moss, Pm, rng.uniform(.18, .45, len(Pm)), .05)
-Pc = sample(16000, y1=30., near_bias=2.2, accept=lambda x, y: (vnoise2(x, y, 31, 1.3) > .5) * (.35 + .65 * (1 - road(x, y)) + .4), seed=6)
+Pc = sample(26000, y1=30., near_bias=2.2, accept=lambda x, y: (vnoise2(x, y, 31, 1.3) > .5) * (.35 + .65 * (1 - road(x, y)) + .4), seed=6)
 Pc[:, 2] = rng.uniform(0, .03, len(Pc)); scatter('sc_clover', C_clover, Pc, rng.uniform(.035, .06, len(Pc)), .25)
 Pf = sample(2600, y1=30., near_bias=2.0, accept=lambda x, y: (vnoise2(x, y, 41, 1.1) > .45) * (1 - .7 * road(x, y)), seed=7)
 scatter('sc_flowers', C_flower, Pf, rng.uniform(.09, .2, len(Pf)), .25, aspect=np.full(len(Pf), .25))
@@ -648,7 +648,7 @@ def grime_robot(m):
         rgb = node(nt, 'ShaderNodeRGB'); rgb.outputs[0].default_value = bc.default_value; src = rgb.outputs[0]
     geo = node(nt, 'ShaderNodeNewGeometry'); pos = geo.outputs['Position']; sep = node(nt, 'ShaderNodeSeparateXYZ'); L(nt, pos, sep.inputs[0]); z = sep.outputs['Z']
     gn = math_(nt, 'ADD', math_(nt, 'MULTIPLY', noise(nt, vscale(nt, pos, (14, 14, 14)), 1., 3), .6), math_(nt, 'MULTIPLY', noise(nt, vscale(nt, pos, (55, 55, 55)), 1., 2), .4))
-    mud = maprange(nt, math_(nt, 'ADD', z, math_(nt, 'MULTIPLY', math_(nt, 'SUBTRACT', gn, .5), .35)), .62, .02)
+    mud = maprange(nt, math_(nt, 'ADD', z, math_(nt, 'MULTIPLY', math_(nt, 'SUBTRACT', gn, .5), .4)), .8, .05)
     splash = math_(nt, 'MULTIPLY', maprange(nt, noise(nt, vscale(nt, pos, (26, 26, 26)), 1., 2), .62, .78), maprange(nt, z, .95, .3))
     mudF = math_(nt, 'ADD', math_(nt, 'MULTIPLY', mud, .92), math_(nt, 'MULTIPLY', splash, .6), True)
     mudC = mix(nt, noise(nt, vscale(nt, pos, (90, 90, 90)), 1., 2), lin('#33261a'), lin('#55463a'))
@@ -656,7 +656,7 @@ def grime_robot(m):
     oil = math_(nt, 'MULTIPLY', maprange(nt, noise(nt, vscale(nt, pos, (30, 30, 2.5)), 1., 3), .62, .8), maprange(nt, z, .3, .9))
     col = mix(nt, math_(nt, 'MULTIPLY', oil, .6), col, (.015, .013, .01))
     dust = maprange(nt, noise(nt, vscale(nt, pos, (6, 6, 6)), 1., 3), .35, .8)
-    col = mix(nt, math_(nt, 'MULTIPLY', dust, .22), col, lin('#8c846f'))
+    col = mix(nt, math_(nt, 'ADD', math_(nt, 'MULTIPLY', dust, .3), .12), col, lin('#8c846f'))
     L(nt, col, bc)
     rr_ = p.inputs['Roughness']; rsrc = rr_.links[0].from_socket if rr_.links else None
     rv = node(nt, 'ShaderNodeValue'); rv.outputs[0].default_value = rr_.default_value
@@ -681,8 +681,8 @@ for o in robot:
 # ------------------------------------------------------------------ morning fog (bounded volume; a world volume would block the sun)
 fog_m, nt, out = newmat('fog')
 geo = node(nt, 'ShaderNodeNewGeometry'); sep = node(nt, 'ShaderNodeSeparateXYZ'); L(nt, geo.outputs['Position'], sep.inputs[0])
-dens = math_(nt, 'ADD', math_(nt, 'MULTIPLY', math_(nt, 'EXPONENT', math_(nt, 'MULTIPLY', sep.outputs['Z'], -1 / 5.)), .03), .006)
-pv = node(nt, 'ShaderNodeVolumePrincipled'); pv.inputs['Color'].default_value = (*lin('#dcdcc8'), 1); pv.inputs['Anisotropy'].default_value = .55
+dens = math_(nt, 'ADD', math_(nt, 'MULTIPLY', math_(nt, 'EXPONENT', math_(nt, 'MULTIPLY', sep.outputs['Z'], -1 / 6.)), .036), .008)
+pv = node(nt, 'ShaderNodeVolumePrincipled'); pv.inputs['Color'].default_value = (*lin('#ecebd8'), 1); pv.inputs['Anisotropy'].default_value = .55
 L(nt, dens, pv.inputs['Density']); L(nt, pv.outputs[0], out.inputs['Volume'])
 fob = add_box('fogbox', (-15, 17, -13, 88, -.1, 30), fog_m)
 
@@ -699,7 +699,7 @@ cy.caustics_reflective = cy.caustics_refractive = False; cy.blur_glossy = 1.
 cy.sample_clamp_indirect = 8.
 sc.render.use_persistent_data = True
 sc.render.resolution_x, sc.render.resolution_y = W, H; sc.render.resolution_percentage = 100
-sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = 0.1
+sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = 0.45
 sc.render.image_settings.file_format = 'PNG'; sc.render.filepath = OUT
 t1 = time.time(); bpy.ops.render.render(write_still=True)
 print('RENDER_WALL_S %.1f' % (time.time() - t1)); print('TOTAL_S %.1f' % (time.time() - T0)); print('DONE', OUT)
