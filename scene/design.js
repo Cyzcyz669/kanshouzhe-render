@@ -106,7 +106,7 @@ function ortho(o, view, pad = 1.12) {
   cam.up.copy(up); cam.position.copy(pos); cam.lookAt(c)
   return { cam, ppm: H / (hh * 2), center: c, size: s }
 }
-function persp(pos, target, fov = 30) { const cam = new THREE.PerspectiveCamera(fov, W / H, .02, 9000); cam.position.set(...pos); cam.lookAt(new THREE.Vector3(...target)); return cam }
+function persp(pos, target, fov = 30) { const cam = new THREE.PerspectiveCamera(fov, W / H, .02, 9000); cam.position.set(...pos); cam.lookAt(new THREE.Vector3(...target)); window.__lastCam = cam; return cam }
 
 
 function marsKey() {
@@ -283,3 +283,19 @@ window.shot = async (name0) => {
   return { url: renderer.domElement.toDataURL('image/png'), info }
 }
 window.ready = true
+// ---- Blender export (2026-12-17): window.exportShot(name, t, part) -> {glb(base64), meta}
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+window.exportShot = async (name, t, part = 'all') => {
+  ANIM_T = t; await window.shot(name)
+  const camObj = window.__lastCam
+  const root = new THREE.Group()
+  const pick = []
+  scene.children.forEach(o => { if (!o.visible || o.isLight || o === ground) return; pick.push(o) })
+  const exp = new GLTFExporter()
+  const glb = await new Promise((res, rej) => exp.parse(pick, res, rej, { binary: true, onlyVisible: true, maxTextureSize: 2048 }))
+  const b64 = btoa(new Uint8Array(glb).reduce((s, x) => s + String.fromCharCode(x), ''))
+  const meta = { cam: camObj ? { pos: camObj.position.toArray(), quat: camObj.quaternion.toArray(), fov: camObj.fov, aspect: camObj.aspect } : null,
+    key: { pos: key.position.toArray(), target: key.target.position.toArray(), color: '#' + key.color.getHexString(), intensity: key.intensity },
+    fog: scene.fog ? { color: '#' + scene.fog.color.getHexString(), density: scene.fog.density } : null, dof: DOF, exposure: renderer.toneMappingExposure }
+  return { glb: b64, meta }
+}

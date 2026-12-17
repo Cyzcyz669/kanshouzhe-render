@@ -1,0 +1,31 @@
+name: blender
+on:
+  workflow_dispatch:
+    inputs:
+      shot: {description: 'shot', required: true}
+      times: {description: 'space-separated seconds', required: true}
+      spp: {description: 'samples', default: '128'}
+jobs:
+  still:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci && npx playwright install --with-deps chromium
+      - run: |
+          curl -sL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz | tar xJ
+          sudo apt-get install -y libxi6 libxkbcommon0 libsm6 libgl1 libxrender1 libxxf86vm1 libxfixes3
+      - run: |
+          mkdir -p bl out
+          for t in ${{ inputs.times }}; do
+            node exp.mjs ${{ inputs.shot }} $t bl/${{ inputs.shot }}_$t
+            /usr/bin/time -v ./blender-4.3.2-linux-x64/blender -b -P bl_render.py -- bl/${{ inputs.shot }}_$t.glb bl/${{ inputs.shot }}_$t.json $PWD/out/${{ inputs.shot }}_$t.png ${{ inputs.spp }} 1600 1000 2>&1 | grep -E "DONE|Elapsed|Error|Traceback|Fra:1.*Time" | tail -8
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stills
+          path: out/*.png
+          retention-days: 3
