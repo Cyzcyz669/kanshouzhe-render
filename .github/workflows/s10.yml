@@ -1,0 +1,31 @@
+name: s10
+on:
+  workflow_dispatch:
+    inputs:
+      res: {description: 'W H', default: '800 500'}
+      spp: {description: 'samples', default: '32'}
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cb
+        with: {path: blender-4.3.2-linux-x64, key: blender-4.3.2-linux-x64}
+      - if: steps.cb.outputs.cache-hit != 'true'
+        run: curl -sL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz | tar xJ
+      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q libxi6 libxkbcommon0 libsm6 libxrender1 libgl1 libegl1 libxxf86vm1 libxfixes3 >/dev/null
+      - uses: actions/cache@v4
+        with: {path: assets, key: "ph-${{ hashFiles('bl/ph_list.txt') }}"}
+      - run: python3 bl/ph_get.py assets bl/ph_list.txt
+      - name: render
+        run: |
+          mkdir -p out; nproc; free -g
+          /usr/bin/time -v ./blender-4.3.2-linux-x64/blender -b --factory-startup -P bl/s10_scene.py -- $PWD/assets $PWD/bl/guardian_s10.glb $PWD/out/s10.png ${{ inputs.res }} ${{ inputs.spp }} > out/log.txt 2>&1 || true
+          grep -vE "\| (Sample|Rendered|Updating|Loading|Synchroniz)" out/log.txt | tail -60
+          grep -E "Maximum resident" out/log.txt
+          test -f out/s10.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: s10, path: out/, retention-days: 5}
