@@ -233,35 +233,36 @@ img = bpy.data.images.new('ivyleaf', S, S, alpha=True, float_buffer=True)
 img.pixels.foreach_set(np.dstack([shade, shade, shade, alpha]).astype(np.float32).ravel()); img.colorspace_settings.name = 'Non-Color'; img.pack()
 
 def leaf_mat():
-    m, nt, out = newmat('ivy_leaf')
-    it = node(nt, 'ShaderNodeTexImage'); it.image = img; it.interpolation = 'Linear'
+    # geometric leaf outline (no alpha image); colour from per-leaf random stored in UV map 'rnd'
+    m, nt, out = newmat('ivy_leaf'); tcn = node(nt, 'ShaderNodeTexCoord')
     uvr = node(nt, 'ShaderNodeUVMap', uv_map='rnd'); sp = node(nt, 'ShaderNodeSeparateXYZ'); L(nt, uvr.outputs[0], sp.inputs[0])
     cr = node(nt, 'ShaderNodeValToRGB'); L(nt, sp.outputs['X'], cr.inputs[0]); el = cr.color_ramp.elements
     el[0].position, el[0].color = 0., (*lin('#2f5e1c'), 1); el[1].position, el[1].color = .8, (*lin('#7aa83c'), 1)
     e = el.new(.93); e.color = (*lin('#9a9a3a'), 1); e = el.new(1.); e.color = (*lin('#7a5a26'), 1)
-    col = mix(nt, 1., cr.outputs['Color'], it.outputs['Color'], 'MULTIPLY')
+    col = mix(nt, maprange(nt, noise(nt, vscale(nt, tcn.outputs['Object'], (30, 30, 30)), 1., 2), .3, .7, 0, .25), cr.outputs['Color'], (.02, .03, .01))
     p = principled(nt, None, col, .42, None, **{'Specular IOR Level': .45})
     tl = node(nt, 'ShaderNodeBsdfTranslucent'); L(nt, mix(nt, 1., col, (1.4, 1.6, .7), 'MULTIPLY'), tl.inputs['Color'])
     m1 = node(nt, 'ShaderNodeMixShader'); m1.inputs[0].default_value = .28; L(nt, p.outputs[0], m1.inputs[1]); L(nt, tl.outputs[0], m1.inputs[2])
-    tr = node(nt, 'ShaderNodeBsdfTransparent'); m2 = node(nt, 'ShaderNodeMixShader')
-    L(nt, math_(nt, 'GREATER_THAN', it.outputs['Alpha'], .5), m2.inputs[0]); L(nt, tr.outputs[0], m2.inputs[1]); L(nt, m1.outputs[0], m2.inputs[2])
-    L(nt, m2.outputs[0], out.inputs['Surface']); return m
+    L(nt, m1.outputs[0], out.inputs['Surface']); return m
 LEAF = leaf_mat()
 IVY_PAL = np.array([lin(c) for c in ('#46802a', '#55902c', '#64a034', '#3d7226', '#74a83a', '#4f8a2e', '#355f1e', '#86b048')])
+_ta = np.linspace(0, 2 * np.pi, 14, endpoint=False)
+_lob = lambda t: .22 + .36 * np.maximum(0, np.cos(t - np.pi / 2)) ** 3 + .2 * (np.maximum(0, np.cos(t - np.radians(158))) ** 5 + np.maximum(0, np.cos(t - np.radians(22))) ** 5) + .06 * (np.maximum(0, np.cos(t - np.radians(215))) ** 6 + np.maximum(0, np.cos(t + np.radians(35))) ** 6)
+LEAF_T = np.c_[np.cos(_ta) * _lob(_ta), .40 + np.sin(_ta) * _lob(_ta)]          # outline in (right, up) leaf units
 def leaves_mesh(name, P, Nrm, size):
     n = len(P); Nn = Nrm + rng.normal(0, .45, (n, 3)) + np.array([0, 0, .25]); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True)
     U = UP - (Nn @ UP)[:, None] * Nn; U /= np.linalg.norm(U, axis=1, keepdims=True) + 1e-9
     ang = rng.normal(0, .7, n)[:, None]; X = np.cross(Nn, U); U = np.cos(ang) * U + np.sin(ang) * X; Rt = np.cross(U, Nn)
-    s = size[:, None]; base = P - U * s * .15
-    V = np.stack([base - Rt * s * .5, base + Rt * s * .5, base + Rt * s * .5 + U * s, base - Rt * s * .5 + U * s], 1).reshape(-1, 3)
-    # cup the leaf slightly toward its normal
-    F = np.arange(4 * n).reshape(n, 4); uv = np.tile([[0, 0], [1, 0], [1, 1], [0, 1]], (n, 1))
-    c = IVY_PAL[rng.integers(0, len(IVY_PAL), n)] * rng.uniform(.6, 1.25, (n, 1))
-    yel = rng.random(n) < .05; c[yel] = np.array(lin('#8a8a2e')) * rng.uniform(.6, 1, (yel.sum(), 1))
-    col = np.c_[c, np.ones(n)]
-    me = mesh_from(name, V, F, uv); me.materials.append(LEAF)
-    ru = np.repeat(rng.random(n) * .97, 4); me.uv_layers.new(name='rnd').data.foreach_set('uv', np.c_[ru, ru].astype(np.float32).ravel())
-    me.uv_layers.active_index = 0
+    s = size[:, None]; base = P - U * s * .15; k = len(LEAF_T)
+    ring = base[:, None, :] + (LEAF_T[None, :, 0:1] * Rt[:, None, :] + LEAF_T[None, :, 1:2] * U[:, None, :]) * s[:, None, :]
+    ring = ring + Nn[:, None, :] * (s[:, None, :] * .12 * (LEAF_T[None, :, 0:1] ** 2) * 4)      # slight cup
+    ctr = base + U * s * .40 - Nn * s * .03
+    V = np.concatenate([ring, ctr[:, None, :]], 1).reshape(-1, 3)
+    o = (np.arange(n) * (k + 1))[:, None]; j = np.arange(k)[None, :]
+    F = np.stack([o + j, o + (j + 1) % k, o + k + 0 * j], -1).reshape(-1, 3)
+    me = mesh_from(name, V, F); me.materials.append(LEAF)
+    ru = np.repeat(rng.random(n) * .97, 3 * k); me.uv_layers.new(name='rnd').data.foreach_set('uv', np.c_[ru, ru].astype(np.float32).ravel())
+    for pg in me.polygons: pg.use_smooth = False
     return link_ob(bpy.data.objects.new(name, me))
 
 # ------------------------------------------------------------------ buildings
@@ -546,7 +547,7 @@ for v in range(6):
     for p in me.polygons: p.use_smooth = True
     pebbles.append(bpy.data.objects.new(f'peb{v}', me))
 C_peb = make_coll('pebbles', pebbles)
-def lift_green(m, sat=1.3, val=1.08):
+def lift_green(m, sat=1.45, val=1.1):
     if not m or not m.use_nodes or m.get('lifted'): return
     nt = m.node_tree; p = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     if p is None or not p.inputs['Base Color'].links: return
