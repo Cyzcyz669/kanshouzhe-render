@@ -5,6 +5,8 @@ glb, metaf, out = a[0], a[1], a[2]; spp = int(a[3]); W, H = int(a[4]), int(a[5])
 meta = json.load(open(metaf))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=glb)
+for o in list(bpy.data.objects):
+    if 'FAKE_RAY' in o.name: bpy.data.objects.remove(o)
 sc = bpy.context.scene
 R = mathutils.Matrix.Rotation(math.radians(90), 4, 'X')
 def cv(p): return mathutils.Vector((p[0], -p[2], p[1]))
@@ -27,12 +29,13 @@ env = nt.nodes.new('ShaderNodeTexEnvironment'); env.image = bpy.data.images.load
 bg = nt.nodes['Background'] if 'Background' in nt.nodes else nt.nodes.new('ShaderNodeBackground'); bg.inputs[1].default_value = .8
 nt.links.new(env.outputs[0], bg.inputs[0])
 outn = nt.nodes.get('World Output') or nt.nodes.new('ShaderNodeOutputWorld'); nt.links.new(bg.outputs[0], outn.inputs[0])
-# volumetric morning haze
-if meta.get('fog'):
+# volumetric morning haze in a bounded box around the camera (world volume would block the sun)
+if meta.get('fog') and len(a) > 6 and a[6] == 'fog':
     f = meta['fog']; col = f['color'].lstrip('#'); fc = tuple(int(col[i:i+2], 16)/255 for i in (0, 2, 4))
-    vs = nt.nodes.new('ShaderNodeVolumePrincipled'); vs.inputs['Color'].default_value = (*fc, 1); vs.inputs['Density'].default_value = f['density'] * .35
-    vs.inputs['Anisotropy'].default_value = .55
-    nt.links.new(vs.outputs[0], outn.inputs['Volume'])
+    bpy.ops.mesh.primitive_cube_add(size=1, location=co.location); vb = bpy.context.active_object; vb.scale = (60, 60, 20)
+    vm = bpy.data.materials.new('haze'); vm.use_nodes = True; vn = vm.node_tree; vn.nodes.remove(vn.nodes['Principled BSDF'])
+    vs = vn.nodes.new('ShaderNodeVolumePrincipled'); vs.inputs['Color'].default_value = (*fc, 1); vs.inputs['Density'].default_value = f['density'] * .25; vs.inputs['Anisotropy'].default_value = .6
+    vn.links.new(vs.outputs[0], vn.nodes['Material Output'].inputs['Volume']); vb.data.materials.append(vm)
 # render
 sc.render.engine = 'CYCLES'; cy = sc.cycles; cy.device = 'CPU'; cy.samples = spp; cy.use_denoising = True
 try: cy.denoiser = 'OPENIMAGEDENOISE'

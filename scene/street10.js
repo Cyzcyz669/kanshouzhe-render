@@ -179,7 +179,7 @@ export async function buildStreet10(renderer) {
   const rc = document.createElement('canvas'); rc.width = 256; rc.height = 512; const rx = rc.getContext('2d')
   for (let i = 0; i < 9; i++) { const xx = 30 + r() * 196, wd = 6 + r() * 40; const gg = rx.createLinearGradient(0, 0, 0, 512); gg.addColorStop(0, `rgba(255,226,180,${.22 + r() * .2})`); gg.addColorStop(1, 'rgba(255,226,180,0)'); rx.fillStyle = gg; rx.fillRect(xx, 0, wd, 512) }
   const rt = new THREE.CanvasTexture(rc); rt.colorSpace = THREE.SRGBColorSpace
-  const ray = new THREE.Mesh(new THREE.PlaneGeometry(9, 22), new THREE.MeshBasicMaterial({ map: rt, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }))
+  const ray = new THREE.Mesh(new THREE.PlaneGeometry(9, 22), new THREE.MeshBasicMaterial({ map: rt, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })); ray.name = "FAKE_RAY"
   ray.position.set(4.5, 7, -9); ray.rotation.set(0, -.3, .5); g.add(ray)
   return { group: g, env, hdr }
 }
