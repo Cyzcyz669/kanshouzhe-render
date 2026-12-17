@@ -211,7 +211,7 @@ for i, (px, py, rx, ry) in enumerate(PUDDLES):
     me = mesh_from(f'rim{i}', np.vstack([rim_in, outer]), [(j, n + j, n + (j + 1) % n, (j + 1) % n) for j in range(n)])
     ea = me.attributes.new('edge', 'FLOAT', 'POINT'); ea.data.foreach_set('value', np.r_[np.ones(n), np.zeros(n)].astype(np.float32))
     rob = link_ob(bpy.data.objects.new(f'rim{i}', me)); rob.data.materials.append(rmat)
-def in_puddle(x, y, pad=1.25):
+def in_puddle(x, y, pad=1.25):  # pad scales the puddle ellipse
     m = np.zeros(x.shape, bool)
     for px, py, rx, ry in PUDDLES: m |= ((x - px) / (rx * pad)) ** 2 + ((y - py) / (ry * pad)) ** 2 < 1
     return m
@@ -260,8 +260,8 @@ def leaves_mesh(name, P, Nrm, size):
     return link_ob(bpy.data.objects.new(name, me))
 
 # ------------------------------------------------------------------ buildings
-mats_fac = [facade_mat('fac_mossy', 'worn_mossy_plasterwall', lin('#e6e0d2'), .35, .8), facade_mat('fac_dirty', 'dirty_concrete', lin('#ddd6c6'), .3, .5),
-            facade_mat('fac_conc', 'concrete_wall_006', lin('#e8e2d4'), .32, .6), facade_mat('fac_plaster', 'grey_plaster_02', lin('#e9dfcc'), .35, .6)]
+mats_fac = [facade_mat('fac_mossy', 'worn_mossy_plasterwall', lin('#f2ecdf'), .35, .8), facade_mat('fac_dirty', 'dirty_concrete', lin('#f0e8d6'), .3, .5),
+            facade_mat('fac_conc', 'concrete_wall_006', lin('#fbf3e2'), .32, .6), facade_mat('fac_plaster', 'grey_plaster_02', lin('#f4e9d4'), .35, .6)]
 cap_mat = simple_tex_mat('cap', 'concrete_moss', .5)
 rust_mat = simple_tex_mat('rust', 'rusty_metal_04', .8, (1, 1, 1), 'BOX', 0., .4)
 bark_mat = simple_tex_mat('bark', 'bark_brown_02', 2.5, lin('#8a7a66'), 'BOX', 0., .6)
@@ -541,6 +541,16 @@ for v in range(6):
     for p in me.polygons: p.use_smooth = True
     pebbles.append(bpy.data.objects.new(f'peb{v}', me))
 C_peb = make_coll('pebbles', pebbles)
+def lift_green(m, sat=1.3, val=1.08):
+    if not m or not m.use_nodes or m.get('lifted'): return
+    nt = m.node_tree; p = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+    if p is None or not p.inputs['Base Color'].links: return
+    src = p.inputs['Base Color'].links[0].from_socket; hs = nt.nodes.new('ShaderNodeHueSaturation')
+    hs.inputs['Saturation'].default_value = sat; hs.inputs['Value'].default_value = val; hs.inputs['Hue'].default_value = .505
+    nt.links.new(src, hs.inputs['Color']); nt.links.new(hs.outputs[0], p.inputs['Base Color']); m['lifted'] = 1
+for c in (C_grass, C_bermuda, C_moss, C_weed, C_fern, C_shrub):
+    for o in c.objects:
+        for sl in o.material_slots: lift_green(sl.material)
 bpy.context.view_layer.layer_collection.children['LIB'].exclude = True
 
 # ------------------------------------------------------------------ geometry-nodes scatter
@@ -598,16 +608,19 @@ def walls(x, y): return np.clip(1 - np.minimum(x + 5.2, 6.2 - x) / 1.4, 0, 1)
 gpatch = lambda x, y: vnoise2(x, y, 11, .9)
 # grass: native Poly Haven scale, very dense; foreground fully overgrown, road patchy further away
 def wild(x, y): rd = road(x, y); return (1 - rd) + rd * np.maximum(np.clip((1.5 - y) / 5, 0, 1) * .9, .12 + .6 * (gpatch(x, y) > .5))
-Pg = sample(110000, y1=40., near_bias=2.2, accept=lambda x, y: wild(x, y), seed=1)
+def tall_ok(x, y):   # keep a lower, flowery foreground lane and the robot's feet readable
+    fg = (np.abs(x - .5) < 2.3) & (y < -1.2); rb = np.hypot(x + 1.25, y - .6) < 1.6
+    return wild(x, y) * np.where(fg, .22 * (gpatch(x, y) > .45) + .05, 1.) * np.where(rb, .3, 1.) * ~in_puddle(x, y, 1.7)
+Pg = sample(90000, y1=40., near_bias=2.2, accept=tall_ok, seed=1)
 Pg = np.vstack([Pg, crackpts(4000, .06, 2)])
 scatter('sc_grass', C_grass, Pg, rng.uniform(.9, 1.6, len(Pg)) * (1 + .3 * (1 - road(Pg[:, 0], Pg[:, 1]))), .15)
-Pb = sample(110000, y1=30., near_bias=2.4, accept=lambda x, y: .3 + .7 * wild(x, y), seed=3)
+Pb = sample(110000, y1=30., near_bias=2.4, accept=lambda x, y: (.3 + .7 * wild(x, y)) * ~in_puddle(x, y, 1.45), seed=3)
 scatter('sc_bermuda', C_bermuda, Pb, rng.uniform(.9, 1.5, len(Pb)), .15)
 Pm = np.vstack([sample(9000, accept=lambda x, y: .2 + .8 * (vnoise2(x, y, 21, .7) > .5), seed=4), crackpts(1200, .1, 5)])
 scatter('sc_moss', C_moss, Pm, rng.uniform(1., 2.5, len(Pm)), .05)
-Pc = sample(26000, y1=30., near_bias=2.2, accept=lambda x, y: (vnoise2(x, y, 31, 1.3) > .5) * (.35 + .65 * (1 - road(x, y)) + .4), seed=6)
+Pc = sample(34000, y1=30., near_bias=2.4, accept=lambda x, y: np.maximum(vnoise2(x, y, 31, 1.3) > .5, (np.abs(x - .5) < 2.3) & (y < -1.2)) * (.5 + .5 * (1 - road(x, y)) + .3), seed=6)
 Pc[:, 2] = rng.uniform(0, .03, len(Pc)); scatter('sc_clover', C_clover, Pc, rng.uniform(.035, .06, len(Pc)), .25)
-Pf = sample(2600, y1=30., near_bias=2.0, accept=lambda x, y: (vnoise2(x, y, 41, 1.1) > .45) * (1 - .7 * road(x, y)), seed=7)
+Pf = sample(4200, y1=30., near_bias=2.3, accept=lambda x, y: (vnoise2(x, y, 41, 1.1) > .45) * (1 - .7 * road(x, y)), seed=7)
 scatter('sc_flowers', C_flower, Pf, rng.uniform(.09, .2, len(Pf)), .25, aspect=np.full(len(Pf), .25))
 Pp = sample(7000, x0=-3, x1=4, y1=35., near_bias=2.0, accept=lambda x, y: road(x, y) * (.3 + .7 * (vnoise2(x, y, 51, .8) > .45)), seed=8)
 scatter('sc_pebbles', C_peb, Pp, rng.uniform(.015, .06, len(Pp)) * (1 + 2 * (rng.random(len(Pp)) < .05)), .5)
