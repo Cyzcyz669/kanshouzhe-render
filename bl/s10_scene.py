@@ -167,7 +167,7 @@ def ground_mat():
     road = maprange(nt, math_(nt, 'ADD', dx, math_(nt, 'MULTIPLY', n1, 1.6)), 3.2, 2.3)
     vergeC = mix(nt, maprange(nt, n2, .4, .6), G_['diff'], F_['diff'])
     vergeH = mix(nt, maprange(nt, n2, .4, .6), G_['disp'], F_['disp'])
-    roadC = mix(nt, maprange(nt, n1, .55, .68), R_['diff'], V_['diff'])
+    roadC = mix(nt, 1., mix(nt, maprange(nt, n1, .55, .68), R_['diff'], V_['diff']), (.72, .72, .66), 'MULTIPLY')
     roadC = mix(nt, math_(nt, 'MULTIPLY', maprange(nt, n2, .5, .62), .7), roadC, mix(nt, .5, G_['diff'], (.08, .1, .03), 'MULTIPLY'))  # moss film on road
     roadH = mix(nt, maprange(nt, n1, .55, .68), R_['disp'], V_['disp'])
     col = mix(nt, road, vergeC, roadC); hh = mix(nt, road, vergeH, roadH)
@@ -430,7 +430,7 @@ def append_objects(aid):
 def normalize(o, mode='h'):
     co = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
     mn, mx = co.min(0), co.max(0); c = (mn + mx) / 2; ext = mx - mn
-    s = 1 / max(max(ext[2], .5 * max(ext[0], ext[1])) if mode == 'h' else max(ext[0], ext[1]), 1e-4)
+    s = 1. if mode == 'n' else 1 / max(max(ext[2], .5 * max(ext[0], ext[1])) if mode == 'h' else max(ext[0], ext[1]), 1e-4)
     o.data.transform(Matrix.Scale(s, 4) @ Matrix.Translation((-c[0], -c[1], -mn[2])))
 LIB = bpy.data.collections.new('LIB'); sc.collection.children.link(LIB)
 def make_coll(name, objs):
@@ -445,13 +445,13 @@ def ph_coll(name, aids, mode='h', filt=None):
             normalize(o, mode); objs.append(o)
     print('COLL', name, [o.name for o in objs]); return make_coll(name, objs)
 NOLOD = lambda o: ('LOD' not in o.name or 'LOD0' in o.name) and not any(t in o.name.lower() for t in ('geometry', 'geonodes', '_geo'))
-C_grass = ph_coll('grass', ['grass_medium_01', 'grass_medium_02'], 'h', NOLOD)
-C_bermuda = ph_coll('bermuda', ['grass_bermuda_01'], 'h', NOLOD)
-C_moss = ph_coll('moss', ['moss_01'], 'w', NOLOD)
+C_grass = ph_coll('grass', ['grass_medium_01', 'grass_medium_02'], 'n', NOLOD)
+C_bermuda = ph_coll('bermuda', ['grass_bermuda_01'], 'n', NOLOD)
+C_moss = ph_coll('moss', ['moss_01'], 'n', NOLOD)
 C_rock = ph_coll('rocks', ['rock_moss_set_01'], 'w', NOLOD)
-C_weed = ph_coll('weeds', ['weed_plant_02', 'nettle_plant', 'dandelion_01'], 'h', NOLOD)
-C_fern = ph_coll('ferns', ['fern_02', 'periwinkle_plant'], 'h', NOLOD)
-C_shrub = ph_coll('shrubs', ['shrub_02', 'shrub_04'], 'h', NOLOD)
+C_weed = ph_coll('weeds', ['weed_plant_02', 'nettle_plant', 'dandelion_01'], 'n', NOLOD)
+C_fern = ph_coll('ferns', ['fern_02', 'periwinkle_plant'], 'n', NOLOD)
+C_shrub = ph_coll('shrubs', ['shrub_02', 'shrub_04'], 'n', NOLOD)
 import bmesh
 def join_meshes(name, objs):
     bm = bmesh.new(); mats = []
@@ -562,7 +562,7 @@ def gn_group(coll):
 def scatter(name, coll, P, size, tilt=.15, aspect=None):
     d = np.hypot(P[:, 0] - CAM[0], P[:, 1] - CAM[1]); keep = d > 1.1; P, size = P[keep], np.asarray(size)[keep]; d = d[keep]
     if aspect is not None: aspect = np.asarray(aspect)[keep]
-    size = size * np.clip((d - .6) / 3.5, .3, 1.)            # keep the lens clear: shorter plants right in front of the camera
+    size = size * np.clip((d - .5) / 2.5, .55, 1.)            # keep the lens clear: shorter plants right in front of the camera
     n = len(P)
     if n == 0: return
     me = bpy.data.meshes.new(name); me.vertices.add(n); me.vertices.foreach_set('co', P.astype(np.float32).ravel())
@@ -596,16 +596,15 @@ def crackpts(n, jit, seed):
     c = c[~in_puddle(c[:, 0], c[:, 1])]; return np.c_[c, np.zeros(len(c))]
 def walls(x, y): return np.clip(1 - np.minimum(x + 5.2, 6.2 - x) / 1.4, 0, 1)
 gpatch = lambda x, y: vnoise2(x, y, 11, .9)
-# grass: thick in verges, patchy on the road, along cracks
-Pg = sample(9000, accept=lambda x, y: (1 - road(x, y)) * .95 + road(x, y) * .18 * (gpatch(x, y) > .55), seed=1)
-Pg = np.vstack([Pg, crackpts(1400, .05, 2)])
-dcam = np.hypot(Pg[:, 0] - CAM[0], Pg[:, 1] - CAM[1])
-sz = rng.uniform(.14, .32, len(Pg)) * (1 + .4 * (1 - road(Pg[:, 0], Pg[:, 1])))
-scatter('sc_grass', C_grass, Pg, sz, .12)
-Pb = sample(30000, y1=40., near_bias=1.9, accept=lambda x, y: (1 - road(x, y)) * .95 + road(x, y) * (.15 + .6 * (gpatch(x, y) > .5)), seed=3)
-scatter('sc_bermuda', C_bermuda, Pb, rng.uniform(.10, .22, len(Pb)), .1)
-Pm = np.vstack([sample(2600, accept=lambda x, y: .2 + .8 * (vnoise2(x, y, 21, .7) > .5), seed=4), crackpts(1200, .1, 5)])
-scatter('sc_moss', C_moss, Pm, rng.uniform(.18, .45, len(Pm)), .05)
+# grass: native Poly Haven scale, very dense; foreground fully overgrown, road patchy further away
+def wild(x, y): rd = road(x, y); return (1 - rd) + rd * np.maximum(np.clip((1.5 - y) / 5, 0, 1) * .9, .12 + .6 * (gpatch(x, y) > .5))
+Pg = sample(110000, y1=40., near_bias=2.2, accept=lambda x, y: wild(x, y), seed=1)
+Pg = np.vstack([Pg, crackpts(4000, .06, 2)])
+scatter('sc_grass', C_grass, Pg, rng.uniform(.9, 1.6, len(Pg)) * (1 + .3 * (1 - road(Pg[:, 0], Pg[:, 1]))), .15)
+Pb = sample(110000, y1=30., near_bias=2.4, accept=lambda x, y: .3 + .7 * wild(x, y), seed=3)
+scatter('sc_bermuda', C_bermuda, Pb, rng.uniform(.9, 1.5, len(Pb)), .15)
+Pm = np.vstack([sample(9000, accept=lambda x, y: .2 + .8 * (vnoise2(x, y, 21, .7) > .5), seed=4), crackpts(1200, .1, 5)])
+scatter('sc_moss', C_moss, Pm, rng.uniform(1., 2.5, len(Pm)), .05)
 Pc = sample(26000, y1=30., near_bias=2.2, accept=lambda x, y: (vnoise2(x, y, 31, 1.3) > .5) * (.35 + .65 * (1 - road(x, y)) + .4), seed=6)
 Pc[:, 2] = rng.uniform(0, .03, len(Pc)); scatter('sc_clover', C_clover, Pc, rng.uniform(.035, .06, len(Pc)), .25)
 Pf = sample(2600, y1=30., near_bias=2.0, accept=lambda x, y: (vnoise2(x, y, 41, 1.1) > .45) * (1 - .7 * road(x, y)), seed=7)
@@ -615,11 +614,11 @@ scatter('sc_pebbles', C_peb, Pp, rng.uniform(.015, .06, len(Pp)) * (1 + 2 * (rng
 Pr = sample(70, accept=lambda x, y: .2 + .8 * walls(x, y), seed=9)
 scatter('sc_rocks', C_rock, Pr, rng.uniform(.12, .4, len(Pr)), .1)
 Pw = sample(420, y1=40., accept=lambda x, y: .1 + .9 * walls(x, y) + .2 * (1 - road(x, y)), seed=10)
-scatter('sc_weeds', C_weed, Pw, rng.uniform(.25, .6, len(Pw)), .1)
+scatter('sc_weeds', C_weed, Pw, rng.uniform(1., 2.2, len(Pw)), .1)
 Pn = sample(160, y1=45., accept=lambda x, y: walls(x, y), seed=11)
-scatter('sc_ferns', C_fern, Pn, rng.uniform(.25, .55, len(Pn)), .08)
+scatter('sc_ferns', C_fern, Pn, rng.uniform(.8, 1.4, len(Pn)), .08)
 Ps = sample(36, y1=46., near_bias=1., accept=lambda x, y: walls(x, y) ** 2, seed=12)
-scatter('sc_shrubs', C_shrub, Ps, rng.uniform(.6, 1.3, len(Ps)), .05)
+scatter('sc_shrubs', C_shrub, Ps, rng.uniform(.6, 1.1, len(Ps)), .05)
 # AC units on facades (Poly Haven model, front assumed -Y in its file)
 for i, (fx, side, yy_, zz) in enumerate(AC):
     src = acs[i % len(acs)]; o = bpy.data.objects.new(f'ac{i}', src.data); link_ob(o)
