@@ -1,0 +1,125 @@
+name: iglib
+# Infinigen plant asset library for 看守者. Pinned Infinigen commit; venv cached.
+on:
+  workflow_dispatch:
+    inputs:
+      factories:
+        description: 'json list of factory names or full import paths'
+        default: '["FernFactory","GrassTuftFactory"]'
+      res: {description: 'preview resolution', default: '480x270'}
+      spp: {description: 'cycles samples', default: '16'}
+      n: {description: 'variants per factory', default: '3'}
+      verify: {description: 'verify .blend in Blender 4.3.2 (factory name)', default: 'FernFactory'}
+env:
+  IG_SHA: 3a33ea7191a9cece395eb572ee6136643b3c2a80
+  UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/uvpy
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: |
+            ig
+            uvpy
+          key: ig-venv-${{ env.IG_SHA }}-v1
+      - name: install infinigen
+        if: steps.c.outputs.cache-hit != 'true'
+        run: |
+          T0=$(date +%s); pip install -q uv
+          git init -q ig && cd ig && git remote add origin https://github.com/princeton-vl/infinigen
+          git fetch -q --depth 1 origin $IG_SHA && git checkout -q FETCH_HEAD
+          uv venv --python 3.11 && uv pip install -e ".[infinigen1]" 2>&1 | tail -3
+          .venv/bin/python -c "import bpy,gin;print('bpy',bpy.app.version_string)"
+          echo "install $(( $(date +%s)-T0 ))s"
+  gen:
+    needs: install
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        fac: ${{ fromJSON(inputs.factories) }}
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ig
+            uvpy
+          key: ig-venv-${{ env.IG_SHA }}-v1
+          fail-on-cache-miss: true
+      - name: deps
+        run: sudo apt-get update -q && sudo apt-get install -y -q libxi6 libxkbcommon0 libsm6 libxrender1 libgl1 libegl1 libxxf86vm1 libxfixes3 >/dev/null
+      - name: generate
+        working-directory: ig
+        run: |
+          F="${{ matrix.fac }}"; N="${F##*.}"; echo "N=$N" >> $GITHUB_ENV
+          mkdir -p ../lib/$N ../prev
+          for s in $(seq 1 ${{ inputs.n }}); do
+            T0=$(date +%s)
+            timeout 1500 .venv/bin/python -m infinigen_examples.generate_individual_assets \
+              --output_folder ../tmp/$N/s$s -f "$F" -n 1 --seed $s -R ${{ inputs.res }} -p ${{ inputs.spp }} --save_blend > ../log_$s.txt 2>&1
+            RC=$?; DT=$(( $(date +%s)-T0 ))
+            grep -E "Error|Traceback|rror:" ../log_$s.txt | tail -8
+            D=$(find ../tmp/$N/s$s -mindepth 1 -maxdepth 1 -type d | head -1)
+            if [ -n "$D" ] && [ -f "$D/scene.blend" ]; then
+              cp "$D/scene.blend" ../lib/$N/${N}_s$s.blend
+              [ -f "$D/polycounts.txt" ] && cp "$D/polycounts.txt" ../lib/$N/${N}_s${s}_polycounts.txt
+              [ -f "$D/Image.png" ] && cp "$D/Image.png" ../prev/${N}_s$s.png && cp "$D/Image.png" ../lib/$N/${N}_s$s.png
+              echo "VARIANT $N s$s ok rc=$RC ${DT}s blend=$(du -h ../lib/$N/${N}_s$s.blend | cut -f1)"
+            else
+              echo "VARIANT $N s$s FAIL rc=$RC ${DT}s"; tail -25 ../log_$s.txt
+            fi
+          done
+          ls -la ../lib/$N
+          test -n "$(ls ../lib/$N/*.blend 2>/dev/null)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ig-${{ env.N }}
+          path: lib/${{ env.N }}
+          retention-days: 30
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: igprev-${{ env.N }}
+          path: prev/*.png
+          retention-days: 30
+          if-no-files-found: ignore
+  verify:
+    needs: gen
+    if: always() && inputs.verify != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: 'ig-${{ inputs.verify }}', path: v}
+      - name: blender 4.3.2 open + append
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libxi6 libxkbcommon0 libsm6 libxrender1 libgl1 libegl1 libxxf86vm1 libxfixes3 >/dev/null
+          curl -sL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz | tar xJ
+          B=$(ls v/*.blend | head -1); echo "testing $B"
+          cat > chk.py <<'EOF'
+          import bpy, sys
+          src = sys.argv[sys.argv.index('--')+1]
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          with bpy.data.libraries.load(src, link=False) as (a, b):
+              b.objects = list(a.objects)
+          n = 0
+          for o in b.objects:
+              if o is not None:
+                  bpy.context.scene.collection.objects.link(o); n += 1
+          meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+          print('APPENDED', n, 'objects;', len(meshes), 'meshes; polys', sum(len(o.data.polygons) for o in meshes),
+                '; materials', len(bpy.data.materials), '; images', len(bpy.data.images),
+                '; packed', sum(1 for i in bpy.data.images if i.packed_file))
+          print('MISSING_IMAGES', [i.name for i in bpy.data.images if i.source == 'FILE' and not i.packed_file])
+          bpy.ops.wm.save_as_mainfile(filepath='/tmp/appended.blend')
+          print('VERIFY_OK blender', bpy.app.version_string)
+          EOF
+          ./blender-4.3.2-linux-x64/blender -b --factory-startup "$B" --python-expr "import bpy;print('OPEN_OK file_version', bpy.data.version, 'objects', len(bpy.data.objects))" 2>&1 | grep -E "OPEN_OK|Error|rror" | tail -5
+          ./blender-4.3.2-linux-x64/blender -b --factory-startup --python chk.py -- "$PWD/$B" 2>&1 | grep -E "APPENDED|MISSING|VERIFY_OK|Error|rror" | tail -8
