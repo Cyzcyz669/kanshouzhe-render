@@ -4,6 +4,7 @@ on:
     inputs:
       res: {description: 'W H', default: '800 500'}
       spp: {description: 'samples', default: '32'}
+      script: {description: 'scene script', default: 's10_scene.py'}
 jobs:
   render:
     runs-on: ubuntu-latest
@@ -22,7 +23,7 @@ jobs:
       - name: render
         run: |
           mkdir -p out; nproc; free -g
-          /usr/bin/time -v ./blender-4.3.2-linux-x64/blender -b --factory-startup -P bl/s10_scene.py -- $PWD/assets $PWD/bl/guardian_s10.glb $PWD/out/s10.png ${{ inputs.res }} ${{ inputs.spp }} > out/log.txt 2>&1 || true
+          /usr/bin/time -v ./blender-4.3.2-linux-x64/blender -b --factory-startup -P bl/${{ inputs.script }} -- $PWD/assets $PWD/bl/guardian_s10.glb $PWD/out/s10.png ${{ inputs.res }} ${{ inputs.spp }} > out/log.txt 2>&1 || true
           grep -vE "\| (Sample|Rendered|Updating|Loading|Synchroniz)" out/log.txt | tail -60
           grep -E "Maximum resident" out/log.txt
           test -f out/s10.png
