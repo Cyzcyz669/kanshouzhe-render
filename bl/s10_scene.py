@@ -143,7 +143,7 @@ bg = node(nt, 'ShaderNodeBackground'); bg.inputs['Strength'].default_value = 1.3
 L(nt, tc.outputs['Generated'], mp.inputs[0]); L(nt, mp.outputs[0], env.inputs[0]); L(nt, env.outputs[0], bg.inputs[0]); L(nt, bg.outputs[0], wo.inputs[0])
 
 key_from = Vector((10., 20., 6.)).normalized()   # three key light (10,6,-22) -> target (0,0,-2)
-sd = bpy.data.lights.new('sun', 'SUN'); sd.color = lin('#ffcf8f'); sd.energy = 6.0; sd.angle = math.radians(1.2)
+sd = bpy.data.lights.new('sun', 'SUN'); sd.color = lin('#ffcf8f'); sd.energy = 7.0; sd.angle = math.radians(1.2)
 so = link_ob(bpy.data.objects.new('sun', sd)); so.rotation_euler = (-key_from).to_track_quat('-Z', 'Y').to_euler()
 
 cd = bpy.data.cameras.new('cam'); co = link_ob(bpy.data.objects.new('cam', cd)); sc.camera = co
@@ -235,8 +235,11 @@ img.pixels.foreach_set(np.dstack([shade, shade, shade, alpha]).astype(np.float32
 def leaf_mat():
     m, nt, out = newmat('ivy_leaf')
     it = node(nt, 'ShaderNodeTexImage'); it.image = img; it.interpolation = 'Linear'
-    at = node(nt, 'ShaderNodeAttribute', attribute_name='lcol')
-    col = mix(nt, 1., at.outputs['Color'], it.outputs['Color'], 'MULTIPLY')
+    uvr = node(nt, 'ShaderNodeUVMap', uv_map='rnd'); sp = node(nt, 'ShaderNodeSeparateXYZ'); L(nt, uvr.outputs[0], sp.inputs[0])
+    cr = node(nt, 'ShaderNodeValToRGB'); L(nt, sp.outputs['X'], cr.inputs[0]); el = cr.color_ramp.elements
+    el[0].position, el[0].color = 0., (*lin('#2f5e1c'), 1); el[1].position, el[1].color = .8, (*lin('#7aa83c'), 1)
+    e = el.new(.93); e.color = (*lin('#9a9a3a'), 1); e = el.new(1.); e.color = (*lin('#7a5a26'), 1)
+    col = mix(nt, 1., cr.outputs['Color'], it.outputs['Color'], 'MULTIPLY')
     p = principled(nt, None, col, .42, None, **{'Specular IOR Level': .45})
     tl = node(nt, 'ShaderNodeBsdfTranslucent'); L(nt, mix(nt, 1., col, (1.4, 1.6, .7), 'MULTIPLY'), tl.inputs['Color'])
     m1 = node(nt, 'ShaderNodeMixShader'); m1.inputs[0].default_value = .28; L(nt, p.outputs[0], m1.inputs[1]); L(nt, tl.outputs[0], m1.inputs[2])
@@ -256,7 +259,9 @@ def leaves_mesh(name, P, Nrm, size):
     c = IVY_PAL[rng.integers(0, len(IVY_PAL), n)] * rng.uniform(.6, 1.25, (n, 1))
     yel = rng.random(n) < .05; c[yel] = np.array(lin('#8a8a2e')) * rng.uniform(.6, 1, (yel.sum(), 1))
     col = np.c_[c, np.ones(n)]
-    me = mesh_from(name, V, F, uv, {'lcol': ('FLOAT_COLOR', col)}); me.materials.append(LEAF)
+    me = mesh_from(name, V, F, uv); me.materials.append(LEAF)
+    ru = np.repeat(rng.random(n) * .97, 4); me.uv_layers.new(name='rnd').data.foreach_set('uv', np.c_[ru, ru].astype(np.float32).ravel())
+    me.uv_layers.active_index = 0
     return link_ob(bpy.data.objects.new(name, me))
 
 # ------------------------------------------------------------------ buildings
@@ -694,7 +699,7 @@ for o in robot:
 fog_m, nt, out = newmat('fog')
 geo = node(nt, 'ShaderNodeNewGeometry'); sep = node(nt, 'ShaderNodeSeparateXYZ'); L(nt, geo.outputs['Position'], sep.inputs[0])
 dens = math_(nt, 'ADD', math_(nt, 'MULTIPLY', math_(nt, 'EXPONENT', math_(nt, 'MULTIPLY', sep.outputs['Z'], -1 / 6.)), .036), .008)
-pv = node(nt, 'ShaderNodeVolumePrincipled'); pv.inputs['Color'].default_value = (*lin('#ecebd8'), 1); pv.inputs['Anisotropy'].default_value = .55
+pv = node(nt, 'ShaderNodeVolumePrincipled'); pv.inputs['Color'].default_value = (*lin('#f0e9d4'), 1); pv.inputs['Anisotropy'].default_value = .55
 L(nt, dens, pv.inputs['Density']); L(nt, pv.outputs[0], out.inputs['Volume'])
 fob = add_box('fogbox', (-15, 17, -13, 88, -.1, 30), fog_m)
 
