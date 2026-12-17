@@ -8,7 +8,8 @@ on:
 jobs:
   plan:
     runs-on: ubuntu-latest
-    outputs: {idx: ${{ steps.m.outputs.idx }}}
+    outputs:
+      idx: ${{ steps.m.outputs.idx }}
     steps:
       - id: m
         run: echo "idx=$(python3 -c "import json;print(json.dumps(list(range(int('${{ inputs.jobs }}')))))")" >> $GITHUB_OUTPUT
@@ -16,7 +17,10 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    strategy: {fail-fast: false, matrix: {i: ${{ fromJson(needs.plan.outputs.idx) }}}}
+    strategy:
+      fail-fast: false
+      matrix:
+        i: ${{ fromJson(needs.plan.outputs.idx) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
