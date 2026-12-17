@@ -1,0 +1,36 @@
+name: render
+on:
+  workflow_dispatch:
+    inputs:
+      shot:   {description: 'shot name, e.g. S10', required: true}
+      frames: {description: 'total frames', required: true}
+      jobs:   {description: 'parallel jobs (<=20)', default: '20'}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: {idx: ${{ steps.m.outputs.idx }}}
+    steps:
+      - id: m
+        run: echo "idx=$(python3 -c "import json;print(json.dumps(list(range(int('${{ inputs.jobs }}')))))")" >> $GITHUB_OUTPUT
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: {fail-fast: false, matrix: {i: ${{ fromJson(needs.plan.outputs.idx) }}}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: npm ci && npx playwright install --with-deps chromium && sudo apt-get install -y ffmpeg fonts-noto-cjk
+      - name: render contiguous chunk
+        run: |
+          N=${{ inputs.frames }}; J=${{ inputs.jobs }}; I=${{ matrix.i }}
+          A=$(( N*I/J )); B=$(( N*(I+1)/J ))
+          # two lanes per runner (odd/even) to use the 4 cores
+          node anim.mjs ${{ inputs.shot }} $B 24 1600 1000 $A 2 20000 &
+          node anim.mjs ${{ inputs.shot }} $B 24 1600 1000 $((A+1)) 2 20000 &
+          wait
+          mkdir -p out && cd anim/${{ inputs.shot }}
+          ffmpeg -y -framerate 24 -start_number $A -i f%04d.png -frames:v $((B-A)) -c:v libx264 -crf 12 -preset slow -pix_fmt yuv420p ../../out/${{ inputs.shot }}_$(printf %02d $I).mp4
+      - uses: actions/upload-artifact@v4
+        with: {name: '${{ inputs.shot }}_${{ matrix.i }}', path: out/*.mp4, retention-days: 3}
