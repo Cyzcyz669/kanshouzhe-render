@@ -1,0 +1,54 @@
+name: trials
+on:
+  workflow_dispatch:
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [infinigen, polyhaven, ivy_ant, sculta]
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: sudo apt-get update -q && sudo apt-get install -y -q libxi6 libxkbcommon0 libsm6 libxrender1 libgl1 libegl1 libxxf86vm1 libxfixes3
+      - name: blender
+        if: matrix.tool != 'infinigen'
+        run: |
+          curl -sL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz | tar xJ
+          echo "B=$PWD/blender-4.3.2-linux-x64/blender" >> $GITHUB_ENV
+      - name: run
+        working-directory: trials
+        run: |
+          mkdir -p out; T0=$(date +%s)
+          case ${{ matrix.tool }} in
+          infinigen)
+            pip install -q uv; git clone --depth 1 https://github.com/princeton-vl/infinigen ig; cd ig
+            uv venv --python 3.11 && uv pip install -e ".[infinigen1]" 2>&1 | tail -3
+            echo "install $(( $(date +%s)-T0 ))s"
+            for F in MossFactory FernFactory; do timeout 900 uv run python -m infinigen_examples.generate_individual_assets --output_folder ../out/$F -f $F -n 1 -R 480x270 -p 32 2>&1 | tail -4; done
+            find ../out -name "*.png" | head; cd .. ;;
+          polyhaven)
+            python3 ph_fetch.py assets mossy_cobblestone grass_medium_01 rock_moss_set_01 forest_slope
+            $B -b --factory-startup -P ph_scene.py -- assets $PWD/out/ph_test.png 2>&1 | grep -E "Error|Traceback|Saved|Time" | tail -6 ;;
+          ivy_ant)
+            curl -sLo ivygen.zip https://extensions.blender.org/download/sha256:7e60967a11cabacb9bca0128e65dcfb96cec8794a934bc7dc2e353ae720cff98/add-on-ivygen-v0.1.5.zip
+            curl -sLo ant.zip https://extensions.blender.org/download/sha256:230571bc14c50952f3af99b70fdb365cf0cee503382975dc38149407a5a4c8c0/add-on-antlandscape-v0.2.0.zip
+            $B -b --command extension install-file -r user_default -e ivygen.zip; $B -b --command extension install-file -r user_default -e ant.zip
+            $B -b -P ext_scene.py -- $PWD/out/ext_test.png 2>&1 | grep -E "Error|Traceback|Saved|Time" | tail -6 ;;
+          sculta)
+            curl -sL https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-linux-x86_64-musl.tar.gz | tar xz
+            S=$(find . -name sculta -type f -perm -u+x | head -1); $S eval --strict --out leg.glb leg.sculta
+            UA="kanshouzhe-ci/1.0"; mkdir -p tex
+            for m in diff rough arm nor_gl; do curl -sL -A "$UA" -o tex/rusty_metal_02_${m}_1k.jpg https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_02/rusty_metal_02_${m}_1k.jpg; done
+            curl -sL -A "$UA" -o sky.hdr https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr
+            $B -b --factory-startup --python ph_sculta_test.py -- leg.glb tex sky.hdr $PWD/out/sculta_leg.png 2>&1 | grep -E "Error|Traceback|Saved|Time" | tail -6 ;;
+          esac
+          echo "TOTAL ${{ matrix.tool }} $(( $(date +%s)-T0 ))s"; find out -name "*.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trial-${{ matrix.tool }}
+          path: trials/out/**/*.png
+          retention-days: 3

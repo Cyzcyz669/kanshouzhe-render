@@ -1,0 +1,5 @@
+units("m")
+femur = box(0.3, 0.3, 2.0) | bevel(vertical, 0.05, segs=2) | move(0, 0, 1.0)
+knee = cyl(0.25, 0.4, axis=y) | move(0, 0, 2.0)
+piston = pipe(0.08, 0.05, 1.6) | move(0.25, 0, 0.3)
+leg = femur | add(knee) | add(piston) | mat("painted_steel", color=(0.5,0.45,0.35), metallic=0.6, roughness=0.5)
