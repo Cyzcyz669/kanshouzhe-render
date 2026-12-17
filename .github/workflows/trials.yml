@@ -1,6 +1,8 @@
 name: trials
 on:
   workflow_dispatch:
+    inputs:
+      tools: {description: 'json list', default: '["infinigen","polyhaven","ivy_ant","sculta"]'}
 jobs:
   t:
     runs-on: ubuntu-latest
@@ -8,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [infinigen, polyhaven, ivy_ant, sculta]
+        tool: ${{ fromJSON(inputs.tools) }}
     steps:
       - uses: actions/checkout@v4
       - name: deps
@@ -27,7 +29,7 @@ jobs:
             pip install -q uv; git clone --depth 1 https://github.com/princeton-vl/infinigen ig; cd ig
             uv venv --python 3.11 && uv pip install -e ".[infinigen1]" 2>&1 | tail -3
             echo "install $(( $(date +%s)-T0 ))s"
-            for F in MossFactory FernFactory; do timeout 900 uv run python -m infinigen_examples.generate_individual_assets --output_folder ../out/$F -f $F -n 1 -R 480x270 -p 32 2>&1 | tail -4; done
+            for F in MossFactory FernFactory; do timeout 900 .venv/bin/python -m infinigen_examples.generate_individual_assets --output_folder ../out/$F -f $F -n 1 -R 480x270 -p 32 2>&1 | tail -4; done
             find ../out -name "*.png" | head; cd .. ;;
           polyhaven)
             python3 ph_fetch.py assets mossy_cobblestone grass_medium_01 rock_moss_set_01 forest_slope
