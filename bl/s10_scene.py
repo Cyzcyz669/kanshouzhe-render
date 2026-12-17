@@ -430,7 +430,7 @@ def append_objects(aid):
 def normalize(o, mode='h'):
     co = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
     mn, mx = co.min(0), co.max(0); c = (mn + mx) / 2; ext = mx - mn
-    s = 1 / max(ext[2] if mode == 'h' else max(ext[0], ext[1]), 1e-4)
+    s = 1 / max(max(ext[2], .5 * max(ext[0], ext[1])) if mode == 'h' else max(ext[0], ext[1]), 1e-4)
     o.data.transform(Matrix.Scale(s, 4) @ Matrix.Translation((-c[0], -c[1], -mn[2])))
 LIB = bpy.data.collections.new('LIB'); sc.collection.children.link(LIB)
 def make_coll(name, objs):
@@ -444,7 +444,7 @@ def ph_coll(name, aids, mode='h', filt=None):
             if filt and not filt(o): continue
             normalize(o, mode); objs.append(o)
     print('COLL', name, [o.name for o in objs]); return make_coll(name, objs)
-NOLOD = lambda o: not any(t in o.name.lower() for t in ('lod1', 'lod2', 'lod3', 'lod_1', 'lod_2'))
+NOLOD = lambda o: ('LOD' not in o.name or 'LOD0' in o.name) and not any(t in o.name.lower() for t in ('geometry', 'geonodes', '_geo'))
 C_grass = ph_coll('grass', ['grass_medium_01', 'grass_medium_02'], 'h', NOLOD)
 C_bermuda = ph_coll('bermuda', ['grass_bermuda_01'], 'h', NOLOD)
 C_moss = ph_coll('moss', ['moss_01'], 'w', NOLOD)
@@ -462,7 +462,7 @@ def join_meshes(name, objs):
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     for m in mats: me.materials.append(m)
     return bpy.data.objects.new(name, me)
-_aco = append_objects('exterior_aircon_unit'); print('AC parts', [o.name for o in _aco])
+_aco = [o for o in append_objects('exterior_aircon_unit') if 'rusted' in o.name]; print('AC parts', [o.name for o in _aco])
 acs = [join_meshes('acunit', _aco)] if _aco else []
 for o in acs: normalize(o, 'w')
 C_ac = make_coll('ac', acs)
@@ -560,6 +560,9 @@ def gn_group(coll):
     ng.links.new(e2r.outputs[0], iop.inputs['Rotation']); ng.links.new(attr('scl', 'FLOAT_VECTOR'), iop.inputs['Scale'])
     ng.links.new(iop.outputs[0], go.inputs[0]); return ng
 def scatter(name, coll, P, size, tilt=.15, aspect=None):
+    d = np.hypot(P[:, 0] - CAM[0], P[:, 1] - CAM[1]); keep = d > 1.1; P, size = P[keep], np.asarray(size)[keep]; d = d[keep]
+    if aspect is not None: aspect = np.asarray(aspect)[keep]
+    size = size * np.clip((d - .6) / 3.5, .3, 1.)            # keep the lens clear: shorter plants right in front of the camera
     n = len(P)
     if n == 0: return
     me = bpy.data.meshes.new(name); me.vertices.add(n); me.vertices.foreach_set('co', P.astype(np.float32).ravel())
@@ -696,7 +699,7 @@ cy.caustics_reflective = cy.caustics_refractive = False; cy.blur_glossy = 1.
 cy.sample_clamp_indirect = 8.
 sc.render.use_persistent_data = True
 sc.render.resolution_x, sc.render.resolution_y = W, H; sc.render.resolution_percentage = 100
-sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = -0.2
+sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = 0.1
 sc.render.image_settings.file_format = 'PNG'; sc.render.filepath = OUT
 t1 = time.time(); bpy.ops.render.render(write_still=True)
 print('RENDER_WALL_S %.1f' % (time.time() - t1)); print('TOTAL_S %.1f' % (time.time() - T0)); print('DONE', OUT)
