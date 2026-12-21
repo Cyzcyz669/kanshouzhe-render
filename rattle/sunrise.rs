@@ -225,20 +225,22 @@ fn dome_color(px: f64, py: f64) -> (f64, f64, f64) {
 fn dome(t: &mut Vec<Thing>) {
     let (cx, cy, cz, rad) = sun_center();
     // the ball itself shows only as the thin limb the panels leave
-    ball(t, cx, cy, cz, rad, rgb(0.0, 0.0, 0.0), 0, glow_for(222.0, 92.0, 40.0));
-    let step = 6.0;
+    ball(t, cx, cy, cz, rad, rgb(0.0, 0.0, 0.0), 0, glow_for(214.0, 100.0, 48.0));
+    // the panels share one plane just in front of the ball, so no seams show between them
+    let plane = (cz - EZ) - rad - 150.0;
+    let step = 3.0;
     let mut py: f64 = 0.0;
     while py < 560.0 {
         let mut px: f64 = SUN_PX - SUN_R_PX;
         while px < SUN_PX + SUN_R_PX {
             let (qx, qy) = (px + 0.5 * step, py + 0.5 * step);
             let rr = ((qx - SUN_PX) * (qx - SUN_PX) + (qy - SUN_PY) * (qy - SUN_PY)).sqrt();
-            if rr < SUN_R_PX - 7.0 {
+            if rr < SUN_R_PX - 2.0 {
                 match sun_hit(qx, qy) {
-                    Some(depth) => {
+                    Some(_) => {
                         let (r, g, b) = dome_color(qx, qy);
-                        let d = depth - 40.0;
-                        let pad = 0.25;
+                        let d = plane;
+                        let pad = 0.0;
                         card(t, px - pad, px + step + pad, py - pad, py + step + pad, d, 30.0, rgb(0.0, 0.0, 0.0), 0, glow_for(r, g, b));
                     }
                     None => {}
@@ -252,7 +254,7 @@ fn dome(t: &mut Vec<Thing>) {
 
 fn sky(t: &mut Vec<Thing>) {
     let d = 56000.0;
-    let (w, h) = (16.0, 8.0);
+    let (w, h) = (8.0, 4.0);
     let mut py: f64 = 0.0;
     while py < 640.0 {
         let mut px: f64 = 0.0;
@@ -315,11 +317,11 @@ fn ranges(t: &mut Vec<Thing>) {
     let far = [(0.0, 312.0), (100.0, 330.0), (200.0, 360.0), (300.0, 376.0), (400.0, 390.0), (480.0, 402.0), (560.0, 430.0),
         (640.0, 452.0), (700.0, 462.0), (800.0, 470.0), (900.0, 488.0), (980.0, 500.0), (1100.0, 494.0), (1200.0, 488.0),
         (1300.0, 484.0), (1400.0, 478.0), (1500.0, 484.0), (1600.0, 478.0), (1700.0, 470.0), (1800.0, 468.0), (1920.0, 464.0)];
-    range(t, &far, 21500.0, 2400.0, 5, (60.0, 52.0, 46.0), (96.0, 82.0, 74.0), 14.0, 21);
+    range(t, &far, 21500.0, 2400.0, 5, (52.0, 46.0, 42.0), (86.0, 74.0, 68.0), 14.0, 21);
     let mid = [(0.0, 505.0), (300.0, 522.0), (600.0, 540.0), (900.0, 556.0), (1200.0, 545.0), (1500.0, 538.0), (1920.0, 528.0)];
-    range(t, &mid, 18500.0, 1800.0, 4, (70.0, 66.0, 58.0), (116.0, 108.0, 98.0), 22.0, 45);
+    range(t, &mid, 18500.0, 1800.0, 4, (70.0, 66.0, 58.0), (122.0, 114.0, 104.0), 22.0, 45);
     let near = [(0.0, 566.0), (400.0, 582.0), (800.0, 592.0), (1200.0, 600.0), (1600.0, 590.0), (1920.0, 598.0)];
-    range(t, &near, 15500.0, 1500.0, 4, (74.0, 72.0, 60.0), (128.0, 124.0, 112.0), 16.0, 43);
+    range(t, &near, 15500.0, 1500.0, 4, (74.0, 72.0, 60.0), (134.0, 130.0, 118.0), 16.0, 43);
 }
 
 /// The valley floor: terraced fields, paddies and the river, in rows of blocks.
@@ -337,7 +339,7 @@ fn valley(t: &mut Vec<Thing>) {
             let field = hash((qx / 90.0).floor() as i64 * 31 + (d / 400.0).floor() as i64 * 977);
             let lift = 6.0 * field + 4.0 * fbm(qx * 0.01, d * 0.002, 7);
             let far = smooth(6000.0, 14000.0, d);
-            let haze = glow_for(lerp(52.0, 112.0, far), lerp(54.0, 108.0, far), lerp(50.0, 104.0, far));
+            let haze = glow_for(lerp(58.0, 118.0, far), lerp(60.0, 114.0, far), lerp(54.0, 108.0, far));
             // the river winds through the near flats; paddy water catches the dawn farther out
             let rx = curve(&river, row);
             let in_river = (qx - rx).abs() < 18.0 + 10.0 * fbm(row * 0.05, 1.0, 9) && row > 755.0 && row < 885.0;
@@ -388,7 +390,7 @@ fn knoll(t: &mut Vec<Thing>) {
 fn house(t: &mut Vec<Thing>, x: f64, base: f64, z: f64, w: f64, dz: f64, h: f64, tone: f64) {
     let wall = rgb(232.0 * tone, 236.0 * tone, 240.0 * tone);
     let tile = rgb(48.0, 44.0, 46.0);
-    block(t, x - w / 2.0, x + w / 2.0, base - 20.0, base + h, z - dz / 2.0, z + dz / 2.0, wall, 0, glow_for(30.0, 30.0, 32.0));
+    block(t, x - w / 2.0, x + w / 2.0, base - 20.0, base + h, z - dz / 2.0, z + dz / 2.0, wall, 0, glow_for(96.0, 98.0, 102.0));
     for s in 0..4 {
         let f = s as f64;
         let inset = w * (0.04 * (1.0 - f) + 0.11 * f);
@@ -460,18 +462,18 @@ fn yard(t: &mut Vec<Thing>) {
     while px < 1920.0 {
         let g = 0.7 + 0.5 * fbm(px * 0.02, 1.0, 71);
         let rise = 14.0 * fbm(px * 0.01, 2.0, 72);
-        block(t, sx(px, lip), sx(px + 8.0, lip) + 1.0, gy - 900.0, gy + rise, EZ + lip - 300.0, EZ + lip, rgb(50.0 * g, 58.0 * g, 34.0 * g), 0, none());
-        if hash(px as i64 * 3 + 7) > 0.4 {
+        block(t, sx(px, lip), sx(px + 4.0, lip) + 1.0, gy - 900.0, gy + rise, EZ + lip - 300.0, EZ + lip, rgb(50.0 * g, 58.0 * g, 34.0 * g), 0, none());
+        if hash(px as i64 * 3 + 7) > 0.15 {
             let tuft = 6.0 + 14.0 * hash(px as i64 * 3 + 8);
             block(t, sx(px + 2.0, lip), sx(px + 4.0, lip), gy, gy + rise + tuft, EZ + lip - 30.0, EZ + lip - 28.0, rgb(80.0 * g, 86.0 * g, 40.0), 0, glow_for(14.0, 16.0, 6.0));
         }
-        px += 8.0;
+        px += 4.0;
     }
     // the stone wall, bottom right
     let wd = 2200.0;
     let mut course = 0;
     let mut top: f64 = 1080.0;
-    while top > 905.0 {
+    while top > 935.0 {
         let hgt = 44.0 + 12.0 * hash(course * 41);
         let bottom = top;
         top = bottom - hgt;
@@ -513,7 +515,7 @@ fn yard(t: &mut Vec<Thing>) {
             let y0 = line(x + 2.5) + 2.0;
             let shade = 0.93 + 0.07 * fold;
             let d = ld + 6.0 + back + 9.0 * fold;
-            card(t, x, x + 5.2, y0, hem, d, 2.0, rgb(226.0 * shade, 232.0 * shade, 236.0 * shade), 0, glow_for(120.0 + 18.0 * fold, 104.0 + 14.0 * fold, 84.0 + 8.0 * fold));
+            card(t, x, x + 5.2, y0, hem, d, 2.0, rgb(226.0 * shade, 232.0 * shade, 236.0 * shade), 0, glow_for(172.0 + 22.0 * fold, 160.0 + 18.0 * fold, 140.0 + 10.0 * fold));
             x += 5.0;
         }
         let mut p: f64 = a + 10.0;
@@ -528,14 +530,15 @@ fn yard(t: &mut Vec<Thing>) {
     let pd = 1300.0;
     let u = pd / F;
     card(t, 160.0, 168.0, 640.0, 1080.0, pd + 40.0, 6.0, rgb(40.0, 44.0, 22.0), 0, none());
-    for k in 0..90 {
+    for k in 0..260 {
         let a = hash(k * 29 + 1);
         let b = hash(k * 29 + 2);
         let px = 10.0 + 520.0 * a * (0.4 + 0.6 * b);
         let py = 600.0 + 470.0 * b + 60.0 * (hash(k * 29 + 3) - 0.5);
-        let r = (10.0 + 18.0 * hash(k * 29 + 4)) * u;
+        let r = (5.0 + 10.0 * hash(k * 29 + 4)) * u;
         let lit = hash(k * 29 + 5);
-        let colr = rgb(lerp(46.0, 150.0, lit), lerp(66.0, 150.0, lit), lerp(26.0, 52.0, lit));
+        let lit = lit * lit;
+        let colr = rgb(lerp(36.0, 150.0, lit), lerp(56.0, 150.0, lit), lerp(22.0, 52.0, lit));
         let glow = glow_for(lerp(10.0, 90.0, lit * lit), lerp(14.0, 92.0, lit * lit), lerp(4.0, 20.0, lit * lit));
         let dz = pd + 120.0 * hash(k * 29 + 6);
         ball(t, sx(px, dz), sy(py, dz), EZ + dz, r, colr, 0, glow);
@@ -596,7 +599,7 @@ pub fn scene(width: u16, height: u16) -> Scene {
     Scene {
         things: untie(things),
         sun,
-        sky: rgb(14.0, 12.0, 11.0),
+        sky: rgb(6.0, 5.0, 5.0),
         camera,
         width,
         height,
