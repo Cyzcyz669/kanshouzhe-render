@@ -189,9 +189,9 @@ fn dome_color(px: f64, py: f64) -> (f64, f64, f64) {
     };
     // limb: amber centre, orange then red-copper rim
     let l = rho * rho;
-    let mut r = lerp(250.0, 232.0, smooth(0.5, 1.0, rho));
-    let mut g = lerp(208.0, 150.0, l) - 40.0 * smooth(0.85, 1.0, rho);
-    let mut b = lerp(112.0, 70.0, l) - 20.0 * smooth(0.85, 1.0, rho);
+    let mut r = lerp(252.0, 228.0, smooth(0.55, 1.0, rho));
+    let mut g = lerp(222.0, 140.0, l) - 40.0 * smooth(0.85, 1.0, rho);
+    let mut b = lerp(124.0, 64.0, l) - 20.0 * smooth(0.85, 1.0, rho);
     // brighter low down, where the dawn air is lit through
     let low = smooth(150.0, 480.0, py);
     g += 18.0 * low;
@@ -199,7 +199,7 @@ fn dome_color(px: f64, py: f64) -> (f64, f64, f64) {
     // each module its own brightness and temperature; pillow glow toward each module's middle
     let tone = hash(mi * 131 + mj * 977 + 5);
     let pillow = smooth(0.0, 95.0, edge);
-    let k = 0.80 + 0.12 * tone + 0.10 * pillow;
+    let k = 0.74 + 0.14 * tone + 0.16 * pillow;
     r *= 0.97 + 0.03 * k;
     g *= k;
     b *= k * (0.92 + 0.12 * tone);
@@ -225,7 +225,7 @@ fn dome_color(px: f64, py: f64) -> (f64, f64, f64) {
 fn dome(t: &mut Vec<Thing>) {
     let (cx, cy, cz, rad) = sun_center();
     // the ball itself shows only as the thin limb the panels leave
-    ball(t, cx, cy, cz, rad, rgb(0.0, 0.0, 0.0), 0, glow_for(214.0, 100.0, 48.0));
+    ball(t, cx, cy, cz, rad, rgb(0.0, 0.0, 0.0), 0, glow_for(206.0, 92.0, 46.0));
     // the panels share one plane just in front of the ball, so no seams show between them
     let plane = (cz - EZ) - rad - 150.0;
     let step = 3.0;
@@ -235,7 +235,7 @@ fn dome(t: &mut Vec<Thing>) {
         while px < SUN_PX + SUN_R_PX {
             let (qx, qy) = (px + 0.5 * step, py + 0.5 * step);
             let rr = ((qx - SUN_PX) * (qx - SUN_PX) + (qy - SUN_PY) * (qy - SUN_PY)).sqrt();
-            if rr < SUN_R_PX - 2.0 {
+            if rr < SUN_R_PX + 40.0 {
                 match sun_hit(qx, qy) {
                     Some(_) => {
                         let (r, g, b) = dome_color(qx, qy);
@@ -302,7 +302,7 @@ fn range(t: &mut Vec<Thing>, crest: &[(f64, f64)], d: f64, deep: f64, rows: i64,
             let row = curve(crest, qx) + jag + 9.0 * (k * k) as f64;
             let top = sy(row, dk);
             let near = k as f64 / rows as f64;
-            let hz = (1.0 - 0.25 * near, 1.0 - 0.25 * near, 1.0 - 0.2 * near);
+            let hz = (1.0 - 0.1 * near, 1.0 - 0.1 * near, 1.0 - 0.08 * near);
             let tex = 0.85 + 0.3 * fbm(qx * 0.05, row * 0.05, seed + 9);
             let colr = rgb(albedo.0 * tex, albedo.1 * tex, albedo.2 * tex);
             let glow = glow_for(haze.0 * hz.0, haze.1 * hz.1, haze.2 * hz.2);
@@ -317,11 +317,11 @@ fn ranges(t: &mut Vec<Thing>) {
     let far = [(0.0, 312.0), (100.0, 330.0), (200.0, 360.0), (300.0, 376.0), (400.0, 390.0), (480.0, 402.0), (560.0, 430.0),
         (640.0, 452.0), (700.0, 462.0), (800.0, 470.0), (900.0, 488.0), (980.0, 500.0), (1100.0, 494.0), (1200.0, 488.0),
         (1300.0, 484.0), (1400.0, 478.0), (1500.0, 484.0), (1600.0, 478.0), (1700.0, 470.0), (1800.0, 468.0), (1920.0, 464.0)];
-    range(t, &far, 21500.0, 2400.0, 5, (52.0, 46.0, 42.0), (86.0, 74.0, 68.0), 14.0, 21);
+    range(t, &far, 21500.0, 2400.0, 5, (46.0, 42.0, 38.0), (82.0, 74.0, 66.0), 14.0, 21);
     let mid = [(0.0, 505.0), (300.0, 522.0), (600.0, 540.0), (900.0, 556.0), (1200.0, 545.0), (1500.0, 538.0), (1920.0, 528.0)];
-    range(t, &mid, 18500.0, 1800.0, 4, (70.0, 66.0, 58.0), (122.0, 114.0, 104.0), 22.0, 45);
+    range(t, &mid, 18500.0, 1800.0, 4, (64.0, 64.0, 58.0), (118.0, 118.0, 112.0), 22.0, 45);
     let near = [(0.0, 566.0), (400.0, 582.0), (800.0, 592.0), (1200.0, 600.0), (1600.0, 590.0), (1920.0, 598.0)];
-    range(t, &near, 15500.0, 1500.0, 4, (74.0, 72.0, 60.0), (134.0, 130.0, 118.0), 16.0, 43);
+    range(t, &near, 15500.0, 1500.0, 4, (70.0, 72.0, 62.0), (138.0, 140.0, 134.0), 16.0, 43);
 }
 
 /// The valley floor: terraced fields, paddies and the river, in rows of blocks.
@@ -339,7 +339,7 @@ fn valley(t: &mut Vec<Thing>) {
             let field = hash((qx / 90.0).floor() as i64 * 31 + (d / 400.0).floor() as i64 * 977);
             let lift = 6.0 * field + 4.0 * fbm(qx * 0.01, d * 0.002, 7);
             let far = smooth(6000.0, 14000.0, d);
-            let haze = glow_for(lerp(58.0, 118.0, far), lerp(60.0, 114.0, far), lerp(54.0, 108.0, far));
+            let haze = glow_for(lerp(60.0, 140.0, far), lerp(62.0, 140.0, far), lerp(58.0, 134.0, far));
             // the river winds through the near flats; paddy water catches the dawn farther out
             let rx = curve(&river, row);
             let in_river = (qx - rx).abs() < 18.0 + 10.0 * fbm(row * 0.05, 1.0, 9) && row > 755.0 && row < 885.0;
@@ -481,7 +481,7 @@ fn yard(t: &mut Vec<Thing>) {
         let mut s = 0i64;
         while x0 < 1920.0 {
             let w = 90.0 + 80.0 * hash(course * 100 + s);
-            let tone = 0.75 + 0.4 * hash(course * 100 + s + 50);
+            let tone = 0.6 + 0.6 * hash(course * 100 + s + 50);
             let jut = 14.0 * hash(course * 100 + s + 70);
             let ragged = 8.0 * hash(course * 100 + s + 90);
             card(t, x0 + 2.0, x0 + w - 2.0, top + 2.0 + ragged, bottom - 2.0, wd - jut, 60.0, rgb(88.0 * tone, 76.0 * tone, 66.0 * tone), 0, none());
@@ -511,11 +511,11 @@ fn yard(t: &mut Vec<Thing>) {
         while x < b {
             let s = (x - a) / (b - a);
             let fold = (s * 19.0 + ph).sin() * 0.6 + (s * 7.0 + 2.0 * ph).sin() * 0.4;
-            let hem = bot + 18.0 * (s * 23.0 + ph).sin() + 10.0 * fold;
+            let hem = bot - 25.0 + 14.0 * (s * 6.0 + ph).sin() + 8.0 * fold;
             let y0 = line(x + 2.5) + 2.0;
-            let shade = 0.93 + 0.07 * fold;
+            let shade = 0.88 + 0.12 * fold;
             let d = ld + 6.0 + back + 9.0 * fold;
-            card(t, x, x + 5.2, y0, hem, d, 2.0, rgb(226.0 * shade, 232.0 * shade, 236.0 * shade), 0, glow_for(172.0 + 22.0 * fold, 160.0 + 18.0 * fold, 140.0 + 10.0 * fold));
+            card(t, x, x + 5.2, y0, hem, d, 2.0, rgb(226.0 * shade, 232.0 * shade, 236.0 * shade), 0, glow_for(168.0 + 34.0 * fold, 156.0 + 30.0 * fold, 138.0 + 22.0 * fold));
             x += 5.0;
         }
         let mut p: f64 = a + 10.0;
