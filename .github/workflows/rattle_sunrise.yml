@@ -1,0 +1,20 @@
+name: rattle-sunrise
+on:
+  workflow_dispatch:
+    inputs:
+      mode: {description: dump or render, default: dump}
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: run
+        run: |
+          mkdir -p out
+          docker pull -q ghcr.io/rattle-tools/rattle:dev
+          if [ "${{ inputs.mode }}" = dump ]; then
+            docker run --rm -v "$PWD/out":/out ghcr.io/rattle-tools/rattle:dev bash -lc 'cd /opt/rattle/rattle/examples/ray_tracer; tar czf /out/src.tgz scenes optics demo README.md BUILD.bazel fast plain; find . -maxdepth 2 | head -200 > /out/tree.txt'
+          fi
+      - uses: actions/upload-artifact@v4
+        with: {name: out-${{ inputs.mode }}, path: out, retention-days: 3}
