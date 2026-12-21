@@ -17,4 +17,7 @@ jobs:
             docker run --rm -v "$PWD/out":/out ghcr.io/rattle-tools/rattle:dev bash -lc 'cd /opt/rattle/rattle/examples/ray_tracer; tar czf /out/src.tgz scenes optics demo README.md BUILD.bazel fast plain; find . -maxdepth 2 | head -200 > /out/tree.txt'
           fi
       - uses: actions/upload-artifact@v4
-        with: {name: out-${{ inputs.mode }}, path: out, retention-days: 3}
+        with:
+          name: out-${{ inputs.mode }}
+          path: out
+          retention-days: 3
