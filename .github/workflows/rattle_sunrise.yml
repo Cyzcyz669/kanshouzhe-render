@@ -2,7 +2,8 @@ name: rattle-sunrise
 on:
   workflow_dispatch:
     inputs:
-      mode: {description: dump or render, default: dump}
+      mode: {description: dump or render, default: render}
+      size: {description: WxH, default: "1920 1080"}
 jobs:
   go:
     runs-on: ubuntu-latest
@@ -14,9 +15,25 @@ jobs:
           mkdir -p out
           docker pull -q ghcr.io/rattle-tools/rattle:dev
           if [ "${{ inputs.mode }}" = dump ]; then
-            docker run --rm -v "$PWD/out":/out ghcr.io/rattle-tools/rattle:dev bash -lc 'cd /opt/rattle/rattle/examples/ray_tracer; tar czf /out/src.tgz scenes optics demo README.md BUILD.bazel fast plain; find . -maxdepth 2 | head -200 > /out/tree.txt'
+            docker run --rm -v "$PWD/out":/out ghcr.io/rattle-tools/rattle:dev bash -lc 'cd /opt/rattle/rattle/examples/ray_tracer; tar czf /out/src.tgz scenes optics demo README.md BUILD.bazel fast plain'
+            exit 0
           fi
+          nproc; lscpu | grep -i "model name" | head -1
+          docker run --rm -v "$PWD/out":/out -v "$PWD/rattle":/scene ghcr.io/rattle-tools/rattle:dev bash -lc '
+            set -x
+            sh /scene/patch_scene.sh /scene/sunrise.rs
+            cd /opt/rattle/rattle; [ -x build/rattle ] || cp /usr/local/bin/rattle build/rattle
+            S=$(date +%s)
+            bazel build -c opt //examples/ray_tracer/demo > /out/build.log 2>&1 || bazel --nosystem_rc --nohome_rc build -c opt //examples/ray_tracer/demo >> /out/build.log 2>&1 || { tail -80 /out/build.log; exit 1; }
+            echo build_s=$(( $(date +%s)-S ))
+            S=$(date +%s); bazel-bin/examples/ray_tracer/demo/demo fast sunrise ${{ inputs.size }} > /out/sunrise.ppm 2>/out/render_err.txt; echo rc=$?; cat /out/render_err.txt
+            echo render_s=$(( $(date +%s)-S ))' 2>&1 | tee out/log.txt
+          tail -40 out/build.log || true
+      - name: to png
+        if: always()
+        run: sudo apt-get -qq install -y imagemagick >/dev/null; cd out; for f in *.ppm; do [ -s $f ] || continue; convert $f ${f%.ppm}.png; rm $f; done; ls -la
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: out-${{ inputs.mode }}
           path: out
