@@ -15,11 +15,11 @@ jobs:
           docker run --rm -v "$PWD/out":/out ghcr.io/rattle-tools/rattle:dev bash -lc '
             set -x
             R=$(command -v rattle); echo rattle=$R; sha256sum $R || true
-            T=$(dirname $(find / -type d -path "*examples/ray_tracer" 2>/dev/null | head -1))/..; cd $T; pwd; ls
+            cd /opt/rattle/rattle; pwd; ls; ls examples/ray_tracer; cat /root/.bazelrc 2>/dev/null; cat .bazelrc 2>/dev/null | head
             S=$(date +%s); bazel build -c opt //examples/ray_tracer/demo 2>&1 | tail -20; echo build_s=$(( $(date +%s)-S ))
             for sc in room town; do S=$(date +%s); bazel-bin/examples/ray_tracer/demo/demo fast $sc 1920 1080 > /out/$sc.ppm; echo ${sc}_render_s=$(( $(date +%s)-S )); done
             ls -la /out' 2>&1 | tee out/log.txt
       - name: to png
-        run: sudo apt-get -qq install -y imagemagick >/dev/null; cd out; for f in *.ppm; do convert $f ${f%.ppm}.png; rm $f; done; ls -la
+        run: sudo apt-get -qq install -y imagemagick >/dev/null; cd out; for f in *.ppm; do [ -s $f ] || continue; convert $f ${f%.ppm}.png; rm $f; done; ls -la
       - uses: actions/upload-artifact@v4
         with: {name: rattle-test, path: out, retention-days: 3}
